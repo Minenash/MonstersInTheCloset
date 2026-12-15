@@ -4,18 +4,21 @@ package com.minenash.monsters_in_the_closet.mixin;
 import com.mojang.datafixers.util.Either;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.mob.HostileEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.world.level.block.AbstractBedBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.attribute.BedRule;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Unit;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.World;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -26,29 +29,30 @@ import java.util.Optional;
 
 
 @Environment(EnvType.SERVER)
-@Mixin(ServerPlayerEntity.class)
+@Mixin(ServerPlayer.class)
 public abstract class ServerPlayerEntityMixin extends Entity {
-    public ServerPlayerEntityMixin(EntityType<?> type, World world) {
+    public ServerPlayerEntityMixin(EntityType<?> type, Level world) {
         super(type, world);
     }
     
-    @Inject(method = "trySleep", at = @At("RETURN"))
-    public void highlightMobs(BlockPos pos, CallbackInfoReturnable<Either<PlayerEntity.SleepFailureReason, Unit>> info) {
-        Optional<PlayerEntity.SleepFailureReason> reason = info.getReturnValue().left();
-        ServerPlayerEntity player = (ServerPlayerEntity) (Object) this;
+    // AbstractBedBlock delegates the safety check to ServerPlayer on 26.4.
+    @Inject(method = "startSleepInBed", at = @At("RETURN"))
+    public void highlightMobs(AbstractBedBlock bed, BlockState state, BedRule rule, BlockPos pos, CallbackInfoReturnable<Either<Player.BedSleepingProblem, Unit>> info) {
+        Optional<Player.BedSleepingProblem> reason = info.getReturnValue().left();
+        ServerPlayer player = (ServerPlayer) (Object) this;
 
-        if (player.getEntityWorld() != null && reason.isPresent() && reason.get() == PlayerEntity.SleepFailureReason.NOT_SAFE) {
+        if (player.level() != null && reason.isPresent() && reason.get() == Player.BedSleepingProblem.NOT_SAFE) {
             
-            Vec3d vec3d = Vec3d.ofBottomCenter(pos);
-            List<HostileEntity> list = player.getEntityWorld().getEntitiesByClass(
-                    HostileEntity.class,
-                    new Box(vec3d.getX() - 8.0D, vec3d.getY() - 5.0D, vec3d.getZ() - 8.0D, vec3d.getX() + 8.0D, vec3d.getY() + 5.0D,
-                            vec3d.getZ() + 8.0D),
-                    (hostileEntity) -> hostileEntity.isAngryAt(player.getEntityWorld(), player)
+            Vec3 vec3d = Vec3.atBottomCenterOf(pos);
+            List<Monster> list = player.level().getEntitiesOfClass(
+                    Monster.class,
+                    new AABB(vec3d.x() - 8.0D, vec3d.y() - 5.0D, vec3d.z() - 8.0D, vec3d.x() + 8.0D, vec3d.y() + 5.0D,
+                            vec3d.z() + 8.0D),
+                    (hostileEntity) -> hostileEntity.isPreventingPlayerRest(player.level(), player)
             );
             
-            for (HostileEntity entity : list)
-                entity.addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING, 60, 0, true, false));
+            for (Monster entity : list)
+                entity.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60, 0, true, false));
             
         }
     }
