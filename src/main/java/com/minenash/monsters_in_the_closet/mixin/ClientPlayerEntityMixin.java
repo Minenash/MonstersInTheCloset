@@ -4,7 +4,7 @@ package com.minenash.monsters_in_the_closet.mixin;
 import com.minenash.monsters_in_the_closet.MonstersInTheCloset;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.player.LocalPlayer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -14,7 +14,7 @@ import java.util.ArrayList;
 
 
 @Environment(EnvType.CLIENT)
-@Mixin(ClientPlayerEntity.class)
+@Mixin(LocalPlayer.class)
 public class ClientPlayerEntityMixin {
     
     @Inject(method = "tick", at = @At("HEAD"))
